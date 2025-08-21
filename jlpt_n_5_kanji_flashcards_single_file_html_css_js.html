@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>JLPT N5 Kanji Flashcards</title>
+  <style>
+    :root{
+      --bg:#0f172a;        /* slate-900 */
+      --card:#111827;      /* gray-900 */
+      --muted:#94a3b8;     /* slate-400 */
+      --text:#e5e7eb;      /* gray-200 */
+      --accent:#22c55e;    /* green-500 */
+      --accent-2:#3b82f6;  /* blue-500 */
+      --warn:#f59e0b;      /* amber-500 */
+      --danger:#ef4444;    /* red-500 */
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial;
+      background:linear-gradient(180deg,#0b1227, #0f172a 20%, #0b1227 100%);
+      color:var(--text);
+      display:flex; flex-direction:column; gap:14px; align-items:center;
+      padding:24px 14px 40px;
+    }
+    header{width:100%; max-width:980px; display:flex; flex-wrap:wrap; align-items:center; gap:10px; justify-content:space-between}
+    header h1{font-size:clamp(20px,2.6vw,28px); margin:0; letter-spacing:.5px}
+    .sub{color:var(--muted); font-size:13px}
+    .row{display:flex; gap:10px; align-items:center; flex-wrap:wrap}
+
+    .controls{width:100%; max-width:980px; display:grid; grid-template-columns: 1.2fr .8fr auto; gap:10px}
+    @media (max-width: 780px){
+      .controls{grid-template-columns: 1fr}
+    }
+    .searchbar{display:flex; gap:8px}
+    .searchbar input{
+      width:100%; padding:12px 14px; border-radius:14px; background:#0b1220; border:1px solid #1f2937; color:var(--text);
+      outline:none; box-shadow: inset 0 0 0 1px #00000040; font-size:14px;
+    }
+    .chip{padding:10px 12px; border-radius:999px; background:#0b1220; border:1px solid #1f2937; color:var(--text); font-size:13px}
+    .chip select{background:transparent; border:none; color:inherit; font:inherit; outline:none}
+
+    .card-wrap{ position:relative; width:100%; max-width:980px; perspective: 1000px; }
+    .card{
+      position:relative; height:min(68vh,520px); min-height:360px; border-radius:28px; background:radial-gradient(1200px 600px at 50% -10%, #1a223a, #0d1429);
+      border:1px solid #1f2937; box-shadow:0 10px 40px #00000055, inset 0 0 0 1px #00000055;
+      transform-style: preserve-3d; transition: transform .6s ease; cursor:pointer;
+    }
+    .card.flipped{transform: rotateY(180deg)}
+    .face{
+      position:absolute; inset:0; backface-visibility:hidden; 
+      display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px;
+      padding:24px;
+    }
+    .face.front { transform: rotateY(0deg); }
+    .face.back { transform: rotateY(180deg); }
+
+
+    .kanji{font-size: clamp(120px, 18vw, 220px); line-height:1; text-shadow: 0 10px 60px #000000cc}
+    .reading{font-size:18px; color:var(--muted)}
+    .meaning{font-size:22px; font-weight:600}
+    .meta{ display:flex; gap:14px; flex-wrap:wrap; justify-content:center; color:var(--muted); font-size:13px}
+
+    .toolbar{ display:flex; justify-content:space-between; align-items:center; gap:10px; width:100%; max-width:980px}
+    .btn{ padding:12px 16px; border-radius:14px; border:1px solid #1f2937; background:#101827; color:var(--text); font-weight:600; cursor:pointer; transition: transform .04s ease; user-select:none }
+    .btn:hover{filter:brightness(1.1)}
+    .btn:active{transform: translateY(1px)}
+    .btn.primary{ background:linear-gradient(180deg, #22c55e, #16a34a); border:none; color:#052e13 }
+    .btn.alt{ background:linear-gradient(180deg, #60a5fa, #3b82f6); border:none; color:#06122c }
+    .btn.warn{ background:linear-gradient(180deg, #fbbf24, #f59e0b); border:none; color:#261b05 }
+    .btn.ghost{ background:transparent }
+
+    .progress{ width:100%; max-width:980px; height:10px; border-radius:999px; background:#0b1220; border:1px solid #1f2937; overflow:hidden }
+    .progress > span{ display:block; height:100%; background: linear-gradient(90deg, #22c55e, #3b82f6); width:0% }
+
+    .ticker{ font-size:13px; color:var(--muted) }
+
+    .hide{ display:none }
+    footer{opacity:.7; font-size:12px}
+    a{color:#93c5fd}
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>JLPT N5 Kanji Flashcards</h1>
+      <div class="sub">103 core kanji • flip the card to see readings & meanings • progress saved locally</div>
+    </div>
+    <div class="row">
+      <button id="btnLoad" class="btn alt" title="Fetch the official N5 set">Load N5 (103)</button>
+      <button id="btnShuffle" class="btn">Shuffle</button>
+      <button id="btnReset" class="btn warn" title="Clear studied status">Reset Progress</button>
+    </div>
+  </header>
+
+  <section class="controls">
+    <div class="searchbar">
+      <input id="q" placeholder="Search meaning, on/kun reading, or type a kanji…"/>
+    </div>
+    <div class="chip">Order: 
+      <select id="order">
+        <option value="default">Default (API order)</option>
+        <option value="random">Random</option>
+        <option value="known">Known first</option>
+        <option value="unknown">Unknown first</option>
+      </select>
+    </div>
+    <div class="chip">Filter: 
+      <select id="filter">
+        <option value="all">All</option>
+        <option value="known">Known</option>
+        <option value="unknown">Unknown</option>
+      </select>
+    </div>
+  </section>
+
+  <div class="card-wrap">
+    <div id="card" class="card" tabindex="0" aria-label="Flashcard (click or press Space to flip)">
+      <div class="face front">
+        <div class="kanji" id="kanji">一</div>
+        <div class="ticker" id="ticker">1 / 103</div>
+      </div>
+      <div class="face back">
+        <div class="meaning" id="meaning">one</div>
+        <div class="reading" id="readings">On: イチ・イツ • Kun: ひと</div>
+        <div class="meta" id="meta"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <div class="row">
+      <button id="prev" class="btn">← Prev</button>
+      <button id="flip" class="btn primary">Flip</button>
+      <button id="next" class="btn">Next →</button>
+    </div>
+    <div class="row">
+      <button id="markKnown" class="btn primary">Mark Known ✓</button>
+      <button id="markUnknown" class="btn ghost">Mark Unknown ✕</button>
+    </div>
+  </div>
+
+  <div class="progress" aria-label="Progress">
+    <span id="bar"></span>
+  </div>
+
+  <footer>
+    Data loads from <a href="https://kanjiapi.dev/" target="_blank" rel="noopener">kanjiapi.dev</a> (cached in your browser). If offline, a minimal fallback set is used. Tip: press <strong>Space</strong> to flip, <strong>←/→</strong> to navigate.
+  </footer>
+
+  <script>
+  // --- Storage helpers ---
+  const LS = {
+    get: (k, v=null) => { try { return JSON.parse(localStorage.getItem(k)) ?? v } catch { return v } },
+    set: (k, v) => localStorage.setItem(k, JSON.stringify(v)),
+    del: (k) => localStorage.removeItem(k)
+  }
+
+  // --- Minimal fallback (if API not reachable) ---
+  const FALLBACK = [
+    {kanji:'一', meanings:['one'], on_readings:['いち','いつ'], kun_readings:['ひと','ひとつ'], stroke_count:1},
+    {kanji:'二', meanings:['two'], on_readings:['に'], kun_readings:['ふた','ふたつ'], stroke_count:2},
+    {kanji:'三', meanings:['three'], on_readings:['さん'], kun_readings:['み','みっつ'], stroke_count:3},
+    {kanji:'四', meanings:['four'], on_readings:['し'], kun_readings:['よ','よっつ','よん'], stroke_count:4},
+    {kanji:'五', meanings:['five'], on_readings:['ご'], kun_readings:['いつ','いつつ'], stroke_count:4},
+    {kanji:'六', meanings:['six'], on_readings:['ろく'], kun_readings:['む','むっつ'], stroke_count:4},
+    {kanji:'七', meanings:['seven'], on_readings:['しち'], kun_readings:['なな','ななつ'], stroke_count:2},
+    {kanji:'八', meanings:['eight'], on_readings:['はち'], kun_readings:['や','やっつ'], stroke_count:2},
+    {kanji:'九', meanings:['nine'], on_readings:['きゅう','く'], kun_readings:['ここの','ここのつ'], stroke_count:2},
+    {kanji:'十', meanings:['ten'], on_readings:['じゅう'], kun_readings:['とお'], stroke_count:2},
+  ];
+
+  const state = {
+    list: [],            // array of entries from kanjiapi
+    order: [],           // indices into list according to current sort/filter
+    cursor: 0,           // position in order
+    known: LS.get('n5_known', {}), // {kanji:true}
+  };
+
+  const els = {
+    card: document.getElementById('card'),
+    kanji: document.getElementById('kanji'),
+    meaning: document.getElementById('meaning'),
+    readings: document.getElementById('readings'),
+    meta: document.getElementById('meta'),
+    bar: document.getElementById('bar'),
+    ticker: document.getElementById('ticker'),
+    q: document.getElementById('q'),
+    order: document.getElementById('order'),
+    filter: document.getElementById('filter'),
+    btnLoad: document.getElementById('btnLoad'),
+    btnShuffle: document.getElementById('btnShuffle'),
+    btnReset: document.getElementById('btnReset'),
+    prev: document.getElementById('prev'),
+    next: document.getElementById('next'),
+    flip: document.getElementById('flip'),
+    markKnown: document.getElementById('markKnown'),
+    markUnknown: document.getElementById('markUnknown'),
+  };
+
+  // --- Fetch N5 list from kanjiapi.dev and hydrate details for each kanji ---
+  async function loadN5(){
+    const cached = LS.get('n5_cache');
+    if (cached?.list?.length) {
+      state.list = cached.list; redraw(); return;
+    }
+    try {
+      // Per docs: /v1/kanji/jlpt-4 returns JLPT N5 set
+      const res = await fetch('https://kanjiapi.dev/v1/kanji/jlpt-5');
+      if(!res.ok) throw new Error('Failed list fetch');
+      const chars = await res.json();
+      // Limit to first 103 in case the API order changes slightly
+      const target = chars.slice(0, 103);
+      // Fetch details in small batches to be gentle
+      const batchSize = 16;
+      const out = [];
+      for (let i=0;i<target.length;i+=batchSize){
+        const chunk = target.slice(i,i+batchSize);
+        const got = await Promise.all(chunk.map(c => fetch(`https://kanjiapi.dev/v1/kanji/${encodeURIComponent(c)}`).then(r=>r.json())));
+        out.push(...got);
+      }
+      state.list = out;
+      LS.set('n5_cache', { list: out, ts: Date.now() });
+      redraw();
+    } catch(err){
+      console.warn('Falling back. Reason:', err);
+      state.list = FALLBACK; // at least usable offline
+      redraw();
+    }
+  }
+
+  function buildOrder(){
+    let idx = state.list.map((_,i)=>i);
+    const f = els.filter.value;
+    if (f !== 'all'){
+      idx = idx.filter(i => (f==='known') === !!state.known[state.list[i].kanji]);
+    }
+    const o = els.order.value;
+    if (o === 'random') idx.sort(()=>Math.random()-.5)
+    if (o === 'known') idx.sort((a,b)=> (state.known[state.list[a].kanji]? -1:1) - (state.known[state.list[b].kanji]? -1:1))
+    if (o === 'unknown') idx.sort((a,b)=> (state.known[state.list[a].kanji]? 1:-1) - (state.known[state.list[b].kanji]? 1:-1))
+
+    // Search filter
+    const q = els.q.value.trim().toLowerCase();
+    if (q){
+      idx = idx.filter(i => {
+        const it = state.list[i];
+        const pool = [it.kanji, ...(it.meanings||[]), ...(it.on_readings||[]), ...(it.kun_readings||[])].join(' ').toLowerCase();
+        return pool.includes(q);
+      })
+    }
+    state.order = idx;
+    state.cursor = Math.min(state.cursor, Math.max(0, idx.length-1));
+  }
+
+  function show(i){
+    if (!state.order.length){
+      els.kanji.textContent = '…';
+      els.meaning.textContent = 'No cards match your filters.';
+      els.readings.textContent = '';
+      els.meta.textContent = '';
+      els.ticker.textContent = '0 / 0';
+      els.bar.style.width = '0%';
+      return;
+    }
+    const it = state.list[state.order[i]];
+    els.kanji.textContent = it.kanji;
+    els.meaning.textContent = (it.meanings||[]).join(', ') || '–';
+    const on = (it.on_readings||[]).join('・') || '–';
+    const kun = (it.kun_readings||[]).join('・') || '–';
+    els.readings.innerHTML = `On: ${on} • Kun: ${kun}`;
+    els.meta.innerHTML = [
+      it.stroke_count ? `${it.stroke_count} strokes` : null,
+      it.jlpt ? `JLPT: N${6-it.jlpt}` : 'JLPT: N5',
+      it.grade ? `Grade: ${it.grade}` : null
+    ].filter(Boolean).map(x=>`<span>${x}</span>`).join('');
+
+    const pos = i+1;
+    els.ticker.textContent = `${pos} / ${state.order.length}`;
+
+    const knownCount = Object.values(state.known).filter(Boolean).length;
+    const pct = Math.round((knownCount / 103) * 100);
+    els.bar.style.width = Math.min(100, pct) + '%';
+
+    // Update known state buttons
+    const isKnown = !!state.known[it.kanji];
+    els.markKnown.textContent = isKnown ? 'Known ✓' : 'Mark Known ✓';
+  }
+
+  function redraw(){
+    buildOrder();
+    show(state.cursor);
+  }
+
+  function flip(){ 
+    els.card.classList.toggle('flipped');
+  }
+  function next(){ state.cursor = (state.cursor + 1) % Math.max(1, state.order.length); els.card.classList.remove('flipped'); show(state.cursor); }
+  function prev(){ state.cursor = (state.cursor - 1 + Math.max(1, state.order.length)) % Math.max(1, state.order.length); els.card.classList.remove('flipped'); show(state.cursor); }
+
+  // --- Events ---
+  els.card.addEventListener('click', flip);
+  els.flip.addEventListener('click', flip);
+  els.next.addEventListener('click', next);
+  els.prev.addEventListener('click', prev);
+
+  els.btnShuffle.addEventListener('click', ()=>{ els.order.value = 'random'; redraw(); });
+  els.btnReset.addEventListener('click', ()=>{ if(confirm('Clear known/unknown progress?')){ state.known = {}; LS.del('n5_known'); redraw(); } });
+  els.btnLoad.addEventListener('click', loadN5);
+
+  els.q.addEventListener('input', redraw);
+  els.order.addEventListener('change', redraw);
+  els.filter.addEventListener('change', redraw);
+
+  els.markKnown.addEventListener('click', ()=>{
+    const it = state.list[state.order[state.cursor]]; if(!it) return;
+    state.known[it.kanji] = true; LS.set('n5_known', state.known); redraw();
+  });
+  els.markUnknown.addEventListener('click', ()=>{
+    const it = state.list[state.order[state.cursor]]; if(!it) return;
+    delete state.known[it.kanji]; LS.set('n5_known', state.known); redraw();
+  });
+
+  document.addEventListener('keydown', (e)=>{
+    if (['INPUT','TEXTAREA'].includes(document.activeElement.tagName)) return;
+    if (e.code === 'Space'){ e.preventDefault(); flip(); }
+    if (e.key === 'ArrowRight') next();
+    if (e.key === 'ArrowLeft') prev();
+  });
+
+  // Initial: try to load from cache; if none, use fallback and let users click Load
+  (function init(){
+    const cached = LS.get('n5_cache');
+    if (cached?.list?.length) { state.list = cached.list; }
+    else { state.list = FALLBACK; }
+    redraw();
+  })();
+  </script>
+</body>
+</html>
